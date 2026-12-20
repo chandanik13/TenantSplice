@@ -1,24 +1,32 @@
 package com.tenantsplice;
 
-public class Main {
-    private static final String APP_NAME = "Tenant Splice";
-    private static final String APP_VERSION = "1.1.0-local";
-     private static final String APP_DESCRIPTION =  "Recover reviewed orders from a verified PostgreSQL archive.";
+/**
+ * Hello world!
+ *
+ */
+public class Main 
+{
+     private static final String APP_NAME = "TenantSplice";
+     private static final String APP_VERSION = "1.0-SNAPSHOT";
+     private static final String APP_DESCRIPTION = "Tenant-Level Database Backup and Recovery CLI";
 
+     private static void displayBanner() {
+        System.out.println( "=".repeat( 20 ) );
+        System.out.println( "   " + APP_NAME + "   " );
+        System.out.println( "=".repeat( 20 ) );
+        System.out.println( "Version: " + APP_VERSION );
+        System.out.println( APP_DESCRIPTION );
+        System.out.println( "Application initialized successfully." );
+        
+}
+   public static void main(String[] args) {
 
-    public static void main(String[] args){
-        displayBanner();
+    displayBanner();
+
+    System.out.println("Total arguments: " + args.length);
+
+    for (int i = 0; i < args.length; i++) {
+        System.out.println("Argument[" + i + "] = " + args[i]);
     }
-
-       private static void displayBanner() {
-
-        System.out.println("=".repeat(40));
-
-        System.out.println(APP_NAME + " " + APP_VERSION);
-
-        System.out.println(APP_DESCRIPTION);
-
-        System.out.println("=".repeat(40));
-
-    }
+}
 }
