@@ -1,0 +1,17 @@
+target/
+.env
+.env.*
+!.env.example
+node_modules/
+web/dist/
+data/
+dist/
+*.log
+*.dump
+*.pass
+.idea/
+.vscode/
+.DS_Store
+src/main/resources/static/
+release/
+*.part
