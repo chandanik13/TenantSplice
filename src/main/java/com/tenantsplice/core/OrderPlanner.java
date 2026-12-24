@@ -1,5 +1,10 @@
 package com.tenantsplice.core;
 
+import java.util.UUID;
+import java.util.Objects;
+
+import com.tenantsplice.domain.OrderKey;
+
 import java.util.Map;
 import java.util.List;
 import java.util.HashSet;
@@ -85,6 +90,53 @@ public final class OrderPlanner {
             // Store final decision
             result.put(orderId, action);
         }
+        public static Map<OrderKey, Action> compareTenantOrders(
+        UUID tenantId,
+        Map<OrderKey, String> backupOrders,
+        Map<OrderKey, String> liveOrders,
+        List<UUID> requestedIds) {
+
+    Objects.requireNonNull(tenantId, "Tenant ID cannot be null");
+
+    Map<OrderKey, Action> result = new LinkedHashMap<>();
+
+    Set<UUID> visited = new HashSet<>();
+
+    for (int i = 0; i < requestedIds.size(); i++) {
+
+        UUID orderId = requestedIds.get(i);
+
+        if (orderId == null) {
+            throw new IllegalArgumentException(
+                    "Order ID cannot be null");
+        }
+
+        if (!visited.add(orderId)) {
+            throw new IllegalArgumentException(
+                    "Duplicate order ID: " + orderId);
+        }
+
+        OrderKey key = new OrderKey(tenantId, orderId);
+
+        String backupOrder = backupOrders.get(key);
+
+        String liveOrder = liveOrders.get(key);
+
+        if ((backupOrders.containsKey(key)
+                && backupOrder == null)
+                || (liveOrders.containsKey(key)
+                && liveOrder == null)) {
+
+            throw new IllegalArgumentException(
+                    "Invalid order value");
+        }
+
+        Action action = compareOrder(
+                backupOrder, liveOrder);
+
+        result.put(key, action);
+    }
+
 
         return result;
     }

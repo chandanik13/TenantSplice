@@ -1,12 +1,14 @@
 package com.tenantsplice;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.HashMap;
 import java.util.List;
 import java.util.ArrayList;
 
 import com.tenantsplice.core.OrderPlanner;
 import com.tenantsplice.core.OrderPlanner.Action;
+import com.tenantsplice.domain.OrderKey;
 
 public class PlannerChecks {
 
@@ -117,6 +119,91 @@ public class PlannerChecks {
 
             System.out.println("Duplicate ID check PASSED");
         }
+        // Create two tenants
+
+UUID tenantA = UUID.fromString(
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+
+UUID tenantB = UUID.fromString(
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+
+// Same order ID for both tenants
+
+UUID order101 = UUID.fromString(
+        "00000000-0000-4000-8000-000000000101");
+
+// Create composite keys
+
+OrderKey keyA = new OrderKey(tenantA, order101);
+
+OrderKey keyB = new OrderKey(tenantB, order101);
+
+// Create backup and live maps
+
+Map<OrderKey, String> tenantBackup = new HashMap<>();
+
+Map<OrderKey, String> tenantLive = new HashMap<>();
+
+// Both tenants have order 101 in backup
+
+tenantBackup.put(keyA, "500");
+
+tenantBackup.put(keyB, "700");
+
+// Only tenant B has order 101 in live data
+
+tenantLive.put(keyB, "700");
+
+// Request tenant A's order
+
+List<UUID> tenantRequestedIds = List.of(order101);
+
+Map<OrderKey, Action> tenantResult =
+        OrderPlanner.compareTenantOrders(
+                tenantA,
+                tenantBackup,
+                tenantLive,
+                tenantRequestedIds);
+
+// Verify tenant A
+
+check("Tenant A missing order",
+        tenantResult.get(keyA),
+        Action.INSERT);
+
+// Verify tenant B is excluded
+
+if (tenantResult.containsKey(keyB)
+        || tenantResult.size() != 1) {
+
+    throw new AssertionError(
+            "Tenant isolation failed");
+}
+
+System.out.println("Tenant isolation check PASSED");
+
+// Verify tenant B independently
+
+Map<OrderKey, Action> tenantBResult =
+        OrderPlanner.compareTenantOrders(
+                tenantB,
+                tenantBackup,
+                tenantLive,
+                tenantRequestedIds);
+
+check("Tenant B existing order",
+        tenantBResult.get(keyB),
+        Action.SKIP);
+
+// Verify both keys exist independently
+
+if (tenantBackup.size() != 2) {
+
+    throw new AssertionError(
+            "Composite key check failed");
+}
+
+System.out.println("Composite key check PASSED");
 
         System.out.println("All planner checks passed.");
     }
