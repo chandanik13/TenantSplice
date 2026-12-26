@@ -1,20 +1,24 @@
 package com.tenantsplice.core;
 
-import java.util.UUID;
-import java.util.Objects;
-
 import com.tenantsplice.domain.OrderKey;
+import com.tenantsplice.domain.RecoveryModel;
+import com.tenantsplice.domain.RecoveryModel.Order;
 
-import java.util.Map;
-import java.util.List;
+import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Set;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 public final class OrderPlanner {
 
     private OrderPlanner() {
     }
+
+    // Recovery actions
 
     public enum Action {
         INSERT,
@@ -23,7 +27,8 @@ public final class OrderPlanner {
         ABSENT
     }
 
-    // Compare a single order
+    // 1. Single order comparison
+
     public static Action compareOrder(
             String backupOrder,
             String liveOrder) {
@@ -36,14 +41,13 @@ public final class OrderPlanner {
             return Action.INSERT;
         }
 
-        if (backupOrder.equals(liveOrder)) {
-            return Action.SKIP;
-        }
-
-        return Action.CONFLICT;
+        return backupOrder.equals(liveOrder)
+                ? Action.SKIP
+                : Action.CONFLICT;
     }
 
-    // Compare multiple orders
+    // 2. Multiple order comparison
+
     public static Map<Integer, Action> compareOrders(
             Map<Integer, String> backupOrders,
             Map<Integer, String> liveOrders,
@@ -53,91 +57,158 @@ public final class OrderPlanner {
 
         Set<Integer> visited = new HashSet<>();
 
-        for (int i = 0; i < requestedIds.size(); i++) {
+        for (Integer id : requestedIds) {
 
-            Integer orderId = requestedIds.get(i);
+            validateId(id, visited);
 
-            // Check null order ID
-            if (orderId == null) {
-                throw new IllegalArgumentException(
-                        "Order ID cannot be null");
-            }
+            String old = readValue(backupOrders, id);
 
-            // Check duplicate order ID
-            if (!visited.add(orderId)) {
-                throw new IllegalArgumentException(
-                        "Duplicate order ID: " + orderId);
-            }
+            String current = readValue(liveOrders, id);
 
-            // Get order details
-            String backupOrder = backupOrders.get(orderId);
-
-            String liveOrder = liveOrders.get(orderId);
-
-            // Check invalid order values
-            if ((backupOrders.containsKey(orderId)
-                    && backupOrder == null)
-                    || (liveOrders.containsKey(orderId)
-                    && liveOrder == null)) {
-
-                throw new IllegalArgumentException(
-                        "Invalid order value: " + orderId);
-            }
-
-            // Compare individual order
-            Action action = compareOrder(backupOrder, liveOrder);
-
-            // Store final decision
-            result.put(orderId, action);
+            result.put(id, compareOrder(old, current));
         }
-        public static Map<OrderKey, Action> compareTenantOrders(
-        UUID tenantId,
-        Map<OrderKey, String> backupOrders,
-        Map<OrderKey, String> liveOrders,
-        List<UUID> requestedIds) {
 
-    Objects.requireNonNull(tenantId, "Tenant ID cannot be null");
+        return result;
+    }
 
-    Map<OrderKey, Action> result = new LinkedHashMap<>();
+    // 3. Tenant-specific order comparison
+
+    public static Map<OrderKey, Action> compareTenantOrders(
+            UUID tenantId,
+            Map<OrderKey, String> backupOrders,
+            Map<OrderKey, String> liveOrders,
+            List<UUID> requestedIds) {
+
+        Objects.requireNonNull(
+                tenantId, "Tenant ID cannot be null");
+
+        Map<OrderKey, Action> result = new LinkedHashMap<>();
+
+        Set<UUID> visited = new HashSet<>();
+
+        for (UUID id : requestedIds) {
+
+            validateId(id, visited);
+
+            OrderKey key = new OrderKey(tenantId, id);
+
+            String old = readValue(backupOrders, key);
+
+            String current = readValue(liveOrders, key);
+
+            result.put(key, compareOrder(old, current));
+        }
+
+        return result;
+    }
+
+    // 4. Complete recovery planning using shared model
+
+    public static java.util.List<RecoveryModel.Step> plan(
+            RecoveryModel.Scope scope,
+            Map<OrderKey, Order> backup,
+            Map<OrderKey, Order> live) {
+
+    java.util.List<RecoveryModel.Step> steps = new ArrayList<>();
 
     Set<UUID> visited = new HashSet<>();
 
-    for (int i = 0; i < requestedIds.size(); i++) {
+    for (UUID id : scope.orderIds()) {
 
-        UUID orderId = requestedIds.get(i);
+        validateId(id, visited);
 
-        if (orderId == null) {
+        OrderKey key = new OrderKey(
+                scope.tenantId(), id);
+
+        Order old = readOrder(backup, key);
+
+        Order current = readOrder(live, key);
+
+        RecoveryModel.Action action;
+
+        if (old == null) {
+
+            action = RecoveryModel.Action.ABSENT;
+
+        } else if (current == null) {
+
+            OrderPolicy.validateForInsert(old);
+
+            action = RecoveryModel.Action.INSERT;
+
+        } else if (old.equals(current)) {
+
+            action = RecoveryModel.Action.SKIP;
+
+        } else {
+
+            action = RecoveryModel.Action.CONFLICT;
+        }
+
+        steps.add(new RecoveryModel.Step(id, action));
+    }
+
+    return List.copyOf(steps);
+}
+    // 5. Read and validate complete order
+
+    private static Order readOrder(
+            Map<OrderKey, Order> orders,
+            OrderKey key) {
+
+        Order order = readValue(orders, key);
+
+        if (order == null) {
+            return null;
+        }
+
+        if (!key.tenantId().equals(order.tenantId())
+                || !key.orderId().equals(order.orderId())) {
+
+            throw new IllegalArgumentException(
+                    "Order does not match its key");
+        }
+
+        return order;
+    }
+
+    // 6. Validate order ID and detect duplicates
+
+    private static <T> void validateId(
+            T id,
+            Set<T> visited) {
+
+        if (id == null) {
+
             throw new IllegalArgumentException(
                     "Order ID cannot be null");
         }
 
-        if (!visited.add(orderId)) {
-            throw new IllegalArgumentException(
-                    "Duplicate order ID: " + orderId);
-        }
-
-        OrderKey key = new OrderKey(tenantId, orderId);
-
-        String backupOrder = backupOrders.get(key);
-
-        String liveOrder = liveOrders.get(key);
-
-        if ((backupOrders.containsKey(key)
-                && backupOrder == null)
-                || (liveOrders.containsKey(key)
-                && liveOrder == null)) {
+        if (!visited.add(id)) {
 
             throw new IllegalArgumentException(
-                    "Invalid order value");
+                    "Duplicate order ID: " + id);
         }
-
-        Action action = compareOrder(
-                backupOrder, liveOrder);
-
-        result.put(key, action);
     }
 
+    // 7. Read values safely from a map
 
-        return result;
+    private static <K, V> V readValue(
+            Map<K, V> orders,
+            K key) {
+
+        if (!orders.containsKey(key)) {
+            return null;
+        }
+
+        V value = orders.get(key);
+
+        if (value == null) {
+
+            throw new IllegalArgumentException(
+                    "Invalid order value: " + key);
+        }
+
+        return value;
     }
 }
