@@ -4,6 +4,8 @@ export interface Tenant {
 
   tenantName: string;
 
+  tenantCode: string;
+
 }
 
 export async function getTenants(
@@ -34,11 +36,12 @@ export async function getTenants(
   if (
     !Array.isArray(data) ||
     !data.every(
-      (tenant) =>
+      tenant =>
         tenant !== null &&
         typeof tenant === "object" &&
         typeof tenant.tenantId === "string" &&
-        typeof tenant.tenantName === "string"
+        typeof tenant.tenantName === "string" &&
+        typeof tenant.tenantCode === "string"
     )
   ) {
 

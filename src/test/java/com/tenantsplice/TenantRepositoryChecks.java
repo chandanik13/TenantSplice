@@ -1,11 +1,11 @@
 package com.tenantsplice;
 
-import com.tenantsplice.domain.Tenant;
-import com.tenantsplice.repository.TenantRepository;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
+import com.tenantsplice.domain.Tenant;
+import com.tenantsplice.repository.TenantRepository;
 
 public class TenantRepositoryChecks {
 
@@ -171,7 +171,7 @@ public class TenantRepositoryChecks {
 
         try {
 
-            new Tenant(tenantA, "   ");
+           new Tenant(tenantA, "   ", "TNT001");
 
             throw new AssertionError(
                     "Blank tenant name accepted"

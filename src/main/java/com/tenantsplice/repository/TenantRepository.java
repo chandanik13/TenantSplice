@@ -1,25 +1,28 @@
 package com.tenantsplice.repository;
 
-import com.tenantsplice.db.DatabaseConnection;
-import com.tenantsplice.domain.Tenant;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.tenantsplice.db.DatabaseConnection;
+import com.tenantsplice.domain.Tenant;
+
 public final class TenantRepository {
 
-    public List<Tenant> findAll() throws SQLException {
+    public List<Tenant> findAll()
+            throws SQLException {
 
         String sql = """
-                SELECT tenant_id, tenant_name
+                SELECT
+                    tenant_id,
+                    tenant_name,
+                    tenant_code
                 FROM public.tenants
                 ORDER BY tenant_name, tenant_id
                 """;
@@ -27,6 +30,7 @@ public final class TenantRepository {
         List<Tenant> tenants = new ArrayList<>();
 
         try (
+
                 Connection connection =
                         DatabaseConnection.getConnection();
 
@@ -35,6 +39,7 @@ public final class TenantRepository {
 
                 ResultSet result =
                         statement.executeQuery()
+
         ) {
 
             while (result.next()) {
@@ -48,8 +53,9 @@ public final class TenantRepository {
         return List.copyOf(tenants);
     }
 
-    public Optional<Tenant> findById(UUID tenantId)
-            throws SQLException {
+    public Optional<Tenant> findById(
+            UUID tenantId
+    ) throws SQLException {
 
         Objects.requireNonNull(
                 tenantId,
@@ -57,28 +63,38 @@ public final class TenantRepository {
         );
 
         String sql = """
-                SELECT tenant_id, tenant_name
+                SELECT
+                    tenant_id,
+                    tenant_name,
+                    tenant_code
                 FROM public.tenants
                 WHERE tenant_id = ?
                 """;
 
         try (
+
                 Connection connection =
                         DatabaseConnection.getConnection();
 
                 PreparedStatement statement =
                         connection.prepareStatement(sql)
+
         ) {
 
             statement.setObject(1, tenantId);
 
-            try (ResultSet result = statement.executeQuery()) {
+            try (
+
+                    ResultSet result =
+                            statement.executeQuery()
+
+            ) {
 
                 if (result.next()) {
 
-                    Tenant tenant = mapTenant(result);
-
-                    return Optional.of(tenant);
+                    return Optional.of(
+                            mapTenant(result)
+                    );
                 }
 
                 return Optional.empty();
@@ -86,18 +102,30 @@ public final class TenantRepository {
         }
     }
 
-    private Tenant mapTenant(ResultSet result)
-            throws SQLException {
+    private Tenant mapTenant(
+            ResultSet result
+    ) throws SQLException {
 
         UUID tenantId =
-                result.getObject("tenant_id", UUID.class);
+                result.getObject(
+                        "tenant_id",
+                        UUID.class
+                );
 
         String tenantName =
                 result.getString("tenant_name");
 
+        String tenantCode =
+                result.getString("tenant_code");
+
         return new Tenant(
+
                 tenantId,
-                tenantName
+
+                tenantName,
+
+                tenantCode
+
         );
     }
 }
