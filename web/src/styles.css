@@ -212,3 +212,116 @@ button:disabled {
     font-size: 28px;
   }
 }
+/* Registered Tenants */
+
+.tenant-section {
+  margin-top: 48px;
+  padding-top: 32px;
+  border-top: 1px solid #dce4ee;
+}
+
+.tenant-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.tenant-heading h2 {
+  margin: 0;
+  font-size: 25px;
+  color: #172b45;
+  letter-spacing: -0.5px;
+}
+
+.tenant-heading p {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.tenant-count {
+  margin: 22px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.tenant-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.tenant-card {
+  background: #ffffff;
+  border: 1px solid #dfe7f1;
+  border-radius: 18px;
+  padding: 26px;
+  transition: all 0.2s ease;
+}
+
+.tenant-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(30, 64, 120, 0.08);
+}
+
+.tenant-avatar {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #e8f0ff;
+  color: #1457d9;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.tenant-card h3 {
+  margin: 18px 0 20px;
+  font-size: 20px;
+  color: #172b45;
+}
+
+.tenant-label {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.tenant-id {
+  display: block;
+  background: #f4f7fb;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 13px;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.tenant-message {
+  margin-top: 24px;
+  padding: 22px;
+  background: #ffffff;
+  border-radius: 12px;
+  color: #64748b;
+}
+
+@media (max-width: 700px) {
+
+  .tenant-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tenant-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tenant-heading button {
+    width: 100%;
+  }
+}

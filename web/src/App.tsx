@@ -1,23 +1,33 @@
 import { useEffect, useState } from "react";
+import TenantList from "./components/TenantList";
 
+
+// Define the expected health API response
 interface HealthResponse {
   status: "UP" | "DOWN";
 }
 
+
+// Possible connection states
 type ConnectionStatus =
   | "CHECKING"
   | "UP"
   | "DOWN"
   | "ERROR";
 
+
 function App() {
 
+  // Store current connection status
   const [status, setStatus] =
     useState<ConnectionStatus>("CHECKING");
 
+  // Store last connection check time
   const [lastChecked, setLastChecked] =
     useState<string>("Not checked yet");
 
+
+  // Check backend and database connectivity
   async function checkHealth(signal?: AbortSignal) {
 
     setStatus("CHECKING");
@@ -29,8 +39,10 @@ function App() {
         cache: "no-store"
       });
 
-      if (response.status !== 200 &&
-          response.status !== 503) {
+      if (
+        response.status !== 200 &&
+        response.status !== 503
+      ) {
 
         throw new Error("Unexpected server response");
       }
@@ -74,6 +86,8 @@ function App() {
     }
   }
 
+
+  // Automatically check connection on page load
   useEffect(() => {
 
     const controller = new AbortController();
@@ -84,6 +98,8 @@ function App() {
 
   }, []);
 
+
+  // Determine backend status
   const backendStatus =
     status === "CHECKING"
       ? "Checking..."
@@ -91,6 +107,8 @@ function App() {
         ? "Unavailable"
         : "Connected";
 
+
+  // Determine database status
   const databaseStatus =
     status === "UP"
       ? "Connected"
@@ -100,15 +118,23 @@ function App() {
           ? "Unknown"
           : "Checking...";
 
+
   return (
 
     <div className="app">
 
+      {/* Application Header */}
+
       <header className="header">
 
         <div className="brand">
-          <div className="logo">TS</div>
+
+          <div className="logo">
+            TS
+          </div>
+
           <h2>TenantSplice</h2>
+
         </div>
 
         <span className="environment">
@@ -116,6 +142,9 @@ function App() {
         </span>
 
       </header>
+
+
+      {/* Main Dashboard */}
 
       <main className="container">
 
@@ -130,7 +159,12 @@ function App() {
           PostgreSQL connectivity.
         </p>
 
+
+        {/* Connection Status Cards */}
+
         <section className="cards">
+
+          {/* Backend API Card */}
 
           <article className="card">
 
@@ -162,6 +196,9 @@ function App() {
             </p>
 
           </article>
+
+
+          {/* PostgreSQL Database Card */}
 
           <article className="card">
 
@@ -196,6 +233,9 @@ function App() {
 
         </section>
 
+
+        {/* Refresh Connection Section */}
+
         <section className="action-bar">
 
           <p>
@@ -206,36 +246,61 @@ function App() {
             onClick={() => void checkHealth()}
             disabled={status === "CHECKING"}
           >
+
             {status === "CHECKING"
               ? "Checking..."
               : "Refresh Connection"}
+
           </button>
 
         </section>
 
+
+        {/* Connection Status Messages */}
+
         <div aria-live="polite">
 
           {status === "UP" && (
+
             <div className="message success">
+
               Backend and database are connected.
+
             </div>
+
           )}
+
 
           {status === "DOWN" && (
+
             <div className="message error">
+
               Backend is running, but the database
               health check failed.
+
             </div>
+
           )}
 
+
           {status === "ERROR" && (
+
             <div className="message error">
+
               Unable to reach the backend.
               Check your Spring Boot server.
+
             </div>
+
           )}
 
         </div>
+
+
+        {/* Registered Tenants Section */}
+
+        <TenantList />
+
 
       </main>
 
