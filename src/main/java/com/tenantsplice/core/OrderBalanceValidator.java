@@ -15,48 +15,51 @@ public final class OrderBalanceValidator {
     private OrderBalanceValidator() {
     }
 
-    public static BigDecimal validate(
-            Order order,
-            List<OrderItem> items) {
+    // Calculate the total after ownership
+    // and duplicate validation
 
-        // Check empty item list
+    public static BigDecimal calculateTotal(
+
+            Order order,
+
+            List<OrderItem> items
+
+    ) {
 
         if (items.isEmpty()) {
 
             throw new IllegalArgumentException(
-                    "No items");
+                    "No items"
+            );
         }
-
-        // Create expected tenant and order key
 
         OrderKey expectedKey = new OrderKey(
                 order.tenantId(),
-                order.orderId());
-
-        // Track duplicate items
+                order.orderId()
+        );
 
         Set<UUID> seen = new HashSet<>();
-
-        // Initialize total
 
         BigDecimal total = BigDecimal.ZERO;
 
         for (OrderItem item : items) {
 
-            // Validate tenant and order
+            // Verify tenant and order
 
             if (!expectedKey.equals(item.key())) {
 
                 throw new IllegalArgumentException(
-                        "Wrong tenant or order");
+                        "Wrong tenant or order"
+                );
             }
 
-            // Check duplicate item IDs
+            // Reject duplicate items
 
             if (!seen.add(item.itemId())) {
 
                 throw new IllegalArgumentException(
-                        "Duplicate item");
+                        "Duplicate item"
+                );
             }
 
             // Calculate cumulative total
@@ -64,17 +67,34 @@ public final class OrderBalanceValidator {
             total = total.add(item.lineTotal());
         }
 
-        // Convert original order amount to rupees
+        return total;
+    }
+
+
+    // Strict validation for recovery operations
+
+    public static BigDecimal validate(
+
+            Order order,
+
+            List<OrderItem> items
+
+    ) {
+
+        BigDecimal total =
+                calculateTotal(order, items);
 
         BigDecimal expected =
-                BigDecimal.valueOf(order.totalPaise(), 2);
-
-        // Compare calculated and original amounts
+                BigDecimal.valueOf(
+                        order.totalPaise(),
+                        2
+                );
 
         if (total.compareTo(expected) != 0) {
 
             throw new IllegalArgumentException(
-                    "Total mismatch");
+                    "Total mismatch"
+            );
         }
 
         return total;

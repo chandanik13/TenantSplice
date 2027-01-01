@@ -1,26 +1,63 @@
 package com.tenantsplice.db;
 
-import com.tenantsplice.domain.OrderItem;
-import com.tenantsplice.domain.OrderKey;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import com.tenantsplice.domain.CodedItem;
+import com.tenantsplice.domain.OrderItem;
+import com.tenantsplice.domain.OrderKey;
+import com.tenantsplice.domain.RecoveryModel.Order;
+
+
 public final class OrderItemRepository {
+
+
+    // Private constructor
 
     private OrderItemRepository() {
     }
 
+
+    // ==========================================
+    // RECORD - ORDER WITH ITEMS
+    // ==========================================
+
+    public record OrderWithItems(
+
+            Order order,
+
+            String orderCode,
+
+            List<CodedItem> items
+
+    ) {
+
+        public OrderWithItems {
+
+            items = List.copyOf(items);
+        }
+    }
+
+
+    // ==========================================
+    // METHOD 1 - RETRIEVE ORDER ITEMS
+    // ==========================================
+
     public static List<OrderItem> findByOrderKey(
-            OrderKey key) throws SQLException {
+
+            OrderKey key
+
+    ) throws SQLException {
+
 
         // Validate order key
+
         if (key == null) {
 
             throw new IllegalArgumentException(
@@ -28,7 +65,9 @@ public final class OrderItemRepository {
             );
         }
 
+
         // Validate tenant and order IDs
+
         if (key.tenantId() == null ||
                 key.orderId() == null) {
 
@@ -37,10 +76,14 @@ public final class OrderItemRepository {
             );
         }
 
-        // Create list to store order items
+
+        // Create empty collection
+
         List<OrderItem> items = new ArrayList<>();
 
-        // Fetch items belonging to a specific tenant and order
+
+        // Retrieve tenant-specific order items
+
         String sql = """
                 SELECT
                     tenant_id,
@@ -48,56 +91,72 @@ public final class OrderItemRepository {
                     item_id,
                     quantity,
                     price_paise
+
                 FROM public.order_items
+
                 WHERE tenant_id = ?
                   AND order_id = ?
+
                 ORDER BY item_id
                 """;
 
+
         // Establish database connection
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
 
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
+        try (
 
-            // Bind composite key parameters
-            statement.setObject(1, key.tenantId());
-            statement.setObject(2, key.orderId());
+                Connection connection =
+                        DatabaseConnection.getConnection();
+
+                PreparedStatement statement =
+                        connection.prepareStatement(sql)
+
+        ) {
+
+            // Bind query parameters
+
+            statement.setObject(
+                    1,
+                    key.tenantId()
+            );
+
+            statement.setObject(
+                    2,
+                    key.orderId()
+            );
+
 
             // Execute SQL query
-            try (ResultSet result = statement.executeQuery()) {
 
-                // Process each database row
+            try (
+
+                    ResultSet result =
+                            statement.executeQuery()
+
+            ) {
+
                 while (result.next()) {
 
-                    UUID tenantId = result.getObject(
-                            "tenant_id", UUID.class
-                    );
 
-                    UUID orderId = result.getObject(
-                            "order_id", UUID.class
-                    );
+                    // Create order key
 
-                    UUID itemId = result.getObject(
-                            "item_id", UUID.class
-                    );
+                    OrderKey retrievedKey =
+                            new OrderKey(
 
-                    int quantity = result.getInt(
-                            "quantity"
-                    );
+                                    result.getObject(
+                                            "tenant_id",
+                                            UUID.class
+                                    ),
 
-                    long unitPricePaise = result.getLong(
-                            "price_paise"
-                    );
+                                    result.getObject(
+                                            "order_id",
+                                            UUID.class
+                                    )
+                            );
 
-                    // Create order key from retrieved data
-                    OrderKey retrievedKey = new OrderKey(
-                            tenantId,
-                            orderId
-                    );
 
-                    // Verify tenant and order ownership
+                    // Verify ownership
+
                     if (!key.equals(retrievedKey)) {
 
                         throw new IllegalStateException(
@@ -105,21 +164,262 @@ public final class OrderItemRepository {
                         );
                     }
 
-                    // Convert database row into OrderItem
+
+                    // Create OrderItem object
+
                     OrderItem item = new OrderItem(
+
                             retrievedKey,
-                            itemId,
-                            quantity,
-                            unitPricePaise
+
+                            result.getObject(
+                                    "item_id",
+                                    UUID.class
+                            ),
+
+                            result.getInt("quantity"),
+
+                            result.getLong("price_paise")
                     );
 
-                    // Add item to list
+
+                    // Add product to collection
+
                     items.add(item);
                 }
             }
         }
 
-        // Return retrieved items
+
+        // Return retrieved products
+
         return items;
-    }
-}
+
+    } // END OF METHOD 1
+
+
+
+    // ==========================================
+    // METHOD 2 - RETRIEVE COMPLETE ORDER DETAILS
+    // ==========================================
+
+    public static Optional<OrderWithItems>
+            findDetailsByOrderKey(
+
+                    OrderKey key
+
+            ) throws SQLException {
+
+
+        // Validate input
+
+        if (key == null) {
+
+            throw new IllegalArgumentException(
+                    "Order key cannot be null"
+            );
+        }
+
+
+        // Retrieve order and product information
+
+        String sql = """
+                SELECT
+
+                    o.tenant_id,
+                    o.order_id,
+                    o.order_code,
+                    o.status,
+                    o.total_paise,
+
+                    i.item_id,
+                    i.item_code,
+                    i.sku,
+                    i.quantity,
+                    i.price_paise
+
+                FROM public.orders o
+
+                LEFT JOIN public.order_items i
+
+                    ON i.tenant_id = o.tenant_id
+
+                    AND i.order_id = o.order_id
+
+                WHERE o.tenant_id = ?
+
+                  AND o.order_id = ?
+
+                ORDER BY i.item_code, i.item_id
+                """;
+
+
+        // Establish database connection
+
+        try (
+
+                Connection connection =
+                        DatabaseConnection.getConnection();
+
+                PreparedStatement statement =
+                        connection.prepareStatement(sql)
+
+        ) {
+
+
+            // Bind tenant ID and order ID
+
+            statement.setObject(
+                    1,
+                    key.tenantId()
+            );
+
+            statement.setObject(
+                    2,
+                    key.orderId()
+            );
+
+
+            // Execute SQL query
+
+            try (
+
+                    ResultSet result =
+                            statement.executeQuery()
+
+            ) {
+
+
+                // Check whether order exists
+
+                if (!result.next()) {
+
+                    return Optional.empty();
+                }
+
+
+                // Retrieve order identification
+
+                OrderKey retrievedKey =
+                        new OrderKey(
+
+                                result.getObject(
+                                        "tenant_id",
+                                        UUID.class
+                                ),
+
+                                result.getObject(
+                                        "order_id",
+                                        UUID.class
+                                )
+                        );
+
+
+                // Verify order ownership
+
+                if (!key.equals(retrievedKey)) {
+
+                    throw new IllegalStateException(
+                            "Order ownership mismatch"
+                    );
+                }
+
+
+                // Create original order object
+
+                Order order = new Order(
+
+                        retrievedKey.tenantId(),
+
+                        retrievedKey.orderId(),
+
+                        result.getString("status"),
+
+                        result.getLong("total_paise")
+                );
+
+
+                // Retrieve human-readable order code
+
+                String orderCode =
+                        result.getString("order_code");
+
+
+                // Create product collection
+
+                List<CodedItem> items =
+                        new ArrayList<>();
+
+
+                // Process all product records
+
+                do {
+
+                    UUID itemId = result.getObject(
+
+                            "item_id",
+
+                            UUID.class
+                    );
+
+
+                    // Handle existing order without items
+
+                    if (itemId == null) {
+
+                        continue;
+                    }
+
+
+                    // Create OrderItem object
+
+                    OrderItem item = new OrderItem(
+
+                            retrievedKey,
+
+                            itemId,
+
+                            result.getInt("quantity"),
+
+                            result.getLong("price_paise")
+                    );
+
+
+                    // Create CodedItem object
+
+                    CodedItem codedItem = new CodedItem(
+
+                            item,
+
+                            result.getString("item_code"),
+
+                            result.getString("sku")
+                    );
+
+
+                    // Add product to collection
+
+                    items.add(codedItem);
+
+                } while (result.next());
+
+
+                // Return complete order information
+
+                return Optional.of(
+
+                        new OrderWithItems(
+
+                                order,
+
+                                orderCode,
+
+                                items
+                        )
+                );
+            }
+        }
+
+    } // END OF METHOD 2
+
+
+} // END OF CLASS
