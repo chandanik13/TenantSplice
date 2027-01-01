@@ -1,11 +1,19 @@
 package com.tenantsplice.core;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
 import com.tenantsplice.domain.OrderItem;
 import com.tenantsplice.domain.OrderKey;
-import com.tenantsplice.domain.RecoveryModel.*;
-
-import java.time.*;
-import java.util.*;
+import com.tenantsplice.domain.RecoveryModel.Action;
+import com.tenantsplice.domain.RecoveryModel.Order;
+import com.tenantsplice.domain.RecoveryModel.Scope;
+import com.tenantsplice.domain.RecoveryModel.Step;
 
 public final class RecoveryPlan {
 
@@ -39,10 +47,17 @@ public final class RecoveryPlan {
             Map<OrderKey, Order> backup,
             Map<OrderKey, Order> live,
             Map<OrderKey, List<OrderItem>> backupItems,
-            Clock clock) {
+            Map<OrderKey, List<OrderItem>> liveItems,
+            Clock clock) 
+            {
 
-        List<Step> steps =
-                OrderPlanner.plan(scope, backup, live);
+        List<Step> steps = OrderPlanner.plan(
+                    scope,
+                    backup,
+                    live,
+                    backupItems,
+                    liveItems
+            );
 
         RecoverySummary summary =
                 RecoverySummary.generate(steps);

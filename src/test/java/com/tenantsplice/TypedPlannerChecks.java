@@ -93,7 +93,13 @@ public class TypedPlannerChecks {
 
         try {
 
-            OrderPlanner.plan(scope, backup, live);
+            OrderPlanner.plan(
+                        scope,
+                        backup,
+                        live,
+                        ItemPlanningChecks.itemsFor(backup),
+                        ItemPlanningChecks.itemsFor(live)
+                );
 
             throw new AssertionError(
                     "Wrong tenant accepted");
@@ -121,7 +127,13 @@ public class TypedPlannerChecks {
             Action expected) {
 
         List<Step> actual =
-                OrderPlanner.plan(scope, backup, live);
+                OrderPlanner.plan(
+                        scope,
+                        backup,
+                        live,
+                        ItemPlanningChecks.itemsFor(backup),
+                        ItemPlanningChecks.itemsFor(live)
+                );
 
         Step wanted = new Step(
                 scope.orderIds().get(0),

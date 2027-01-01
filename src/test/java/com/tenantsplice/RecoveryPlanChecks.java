@@ -1,14 +1,22 @@
 package com.tenantsplice;
 
-import com.tenantsplice.core.RecoveryPlan;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
 import com.tenantsplice.core.PlanReview;
 import com.tenantsplice.core.PlanReview.Result;
+import com.tenantsplice.core.RecoveryPlan;
 import com.tenantsplice.domain.OrderItem;
 import com.tenantsplice.domain.OrderKey;
 import com.tenantsplice.domain.RecoveryModel.*;
-
-import java.time.*;
-import java.util.*;
+import com.tenantsplice.domain.RecoveryModel.Action;
+import com.tenantsplice.domain.RecoveryModel.Order;
+import com.tenantsplice.domain.RecoveryModel.Scope;
+import com.tenantsplice.domain.RecoveryModel.Step;
 
 public class RecoveryPlanChecks {
 
@@ -51,6 +59,7 @@ public class RecoveryPlanChecks {
                 backup,
                 Map.of(),
                 Map.of(key, List.of(item)),
+                Map.of(),
                 clock).orElseThrow();
 
         // Test 1
@@ -76,12 +85,14 @@ public class RecoveryPlanChecks {
 
         // Test 4
 
+
         check(
                 RecoveryPlan.create(
                         scope,
                         backup,
                         backup,
-                        Map.of(),
+                        Map.of(key, List.of(item)),
+                        Map.of(key, List.of(item)),
                         clock).isEmpty(),
                 "Already present");
 
@@ -100,6 +111,7 @@ public class RecoveryPlanChecks {
                     backup,
                     Map.of(),
                     Map.of(key, List.of(wrong)),
+                    Map.of(),
                     clock);
 
             throw new AssertionError(

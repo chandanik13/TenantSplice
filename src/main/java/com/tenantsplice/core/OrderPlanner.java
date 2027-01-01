@@ -1,9 +1,5 @@
 package com.tenantsplice.core;
 
-import com.tenantsplice.domain.OrderKey;
-import com.tenantsplice.domain.RecoveryModel;
-import com.tenantsplice.domain.RecoveryModel.Order;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,6 +8,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+
+import com.tenantsplice.domain.OrderItem;
+import com.tenantsplice.domain.OrderKey;
+import com.tenantsplice.domain.RecoveryModel;
+import com.tenantsplice.domain.RecoveryModel.Order;
 
 public final class OrderPlanner {
 
@@ -104,12 +105,15 @@ public final class OrderPlanner {
 
     // 4. Complete recovery planning using shared model
 
-    public static java.util.List<RecoveryModel.Step> plan(
-            RecoveryModel.Scope scope,
-            Map<OrderKey, Order> backup,
-            Map<OrderKey, Order> live) {
+    public static List<RecoveryModel.Step> plan(
+        RecoveryModel.Scope scope,
+        Map<OrderKey, Order> backup,
+        Map<OrderKey, Order> live,
+        Map<OrderKey, List<OrderItem>> backupItems,
+        Map<OrderKey, List<OrderItem>> liveItems) {
 
-    java.util.List<RecoveryModel.Step> steps = new ArrayList<>();
+    List<RecoveryModel.Step> steps =
+            new ArrayList<>();
 
     Set<UUID> visited = new HashSet<>();
 
@@ -118,7 +122,9 @@ public final class OrderPlanner {
         validateId(id, visited);
 
         OrderKey key = new OrderKey(
-                scope.tenantId(), id);
+                scope.tenantId(),
+                id
+        );
 
         Order old = readOrder(backup, key);
 
@@ -134,18 +140,35 @@ public final class OrderPlanner {
 
             OrderPolicy.validateForInsert(old);
 
+            OrderBalanceValidator.validate(
+                    old,
+                    backupItems.getOrDefault(
+                            key,
+                            List.of()
+                    )
+            );
+
             action = RecoveryModel.Action.INSERT;
 
         } else if (old.equals(current)) {
 
-            action = RecoveryModel.Action.SKIP;
+            action = compareItems(
+                    old,
+                    backupItems.get(key),
+                    liveItems.get(key)
+            );
 
         } else {
 
             action = RecoveryModel.Action.CONFLICT;
         }
 
-        steps.add(new RecoveryModel.Step(id, action));
+        steps.add(
+                new RecoveryModel.Step(
+                        id,
+                        action
+                )
+        );
     }
 
     return List.copyOf(steps);
@@ -211,4 +234,39 @@ public final class OrderPlanner {
 
         return value;
     }
+    private static RecoveryModel.Action compareItems(
+        Order order,
+        List<OrderItem> backup,
+        List<OrderItem> live) {
+
+    // Reject missing item data
+    if (backup == null || live == null) {
+
+        throw new IllegalArgumentException(
+                "Item data not loaded"
+        );
+    }
+
+    // Verify backup financial consistency
+    OrderBalanceValidator.validate(
+            order,
+            backup
+    );
+
+    // Detect missing or additional items
+    if (backup.size() != live.size()) {
+
+        return RecoveryModel.Action.CONFLICT;
+    }
+
+    // Compare complete item records
+    if (!new HashSet<>(backup).equals(
+            new HashSet<>(live))) {
+
+        return RecoveryModel.Action.CONFLICT;
+    }
+
+    // Order and associated items match
+    return RecoveryModel.Action.SKIP;
+}
 }

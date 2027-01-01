@@ -1,14 +1,17 @@
 package com.tenantsplice;
 
-import com.tenantsplice.core.RecoverySummary;
-import com.tenantsplice.core.OrderPlanner;
-import com.tenantsplice.domain.OrderKey;
-import com.tenantsplice.domain.RecoveryModel.*;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+
+import com.tenantsplice.core.OrderPlanner;
+import com.tenantsplice.core.RecoverySummary;
+import com.tenantsplice.domain.OrderKey;
+import com.tenantsplice.domain.RecoveryModel.Action;
+import com.tenantsplice.domain.RecoveryModel.Order;
+import com.tenantsplice.domain.RecoveryModel.Scope;
+import com.tenantsplice.domain.RecoveryModel.Step;
 
 public class RecoverySummaryChecks {
 
@@ -129,7 +132,13 @@ public class RecoverySummaryChecks {
                 Map.of();
 
         List<Step> plannedSteps =
-                OrderPlanner.plan(scope, backup, live);
+                OrderPlanner.plan(
+                                scope,
+                                backup,
+                                live,
+                                ItemPlanningChecks.itemsFor(backup),
+                                ItemPlanningChecks.itemsFor(live)
+                        );
 
         RecoverySummary plannerSummary =
                 RecoverySummary.generate(plannedSteps);
