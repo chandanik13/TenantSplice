@@ -325,3 +325,218 @@ button:disabled {
     width: 100%;
   }
 }
+/* =========================================
+   TENANT SELECTION
+========================================= */
+
+.tenant-card.selected-tenant {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px #dbeafe;
+}
+
+.view-orders-button {
+  width: 100%;
+  margin-top: 22px;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.view-orders-button:hover {
+  background: #1d4ed8;
+}
+
+.view-orders-button[aria-pressed="true"] {
+  background: #173d91;
+}
+
+
+/* =========================================
+   ORDER DASHBOARD
+========================================= */
+
+.order-section {
+  margin-top: 40px;
+  padding: 30px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  box-shadow: 0 5px 20px rgba(15, 23, 42, 0.05);
+}
+
+.order-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.order-heading h2 {
+  color: #0f172a;
+  font-size: 26px;
+  margin: 8px 0;
+}
+
+.order-eyebrow {
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+.order-tenant-code {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.order-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.order-actions button {
+  padding: 11px 18px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.order-actions .close-orders {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.order-actions .close-orders:hover {
+  background: #e2e8f0;
+}
+
+.order-count {
+  margin: 28px 0 15px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.order-message {
+  padding: 25px 0;
+  color: #64748b;
+}
+
+
+/* =========================================
+   ORDER TABLE
+========================================= */
+
+.order-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.order-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.order-table th {
+  background: #f8fafc;
+  padding: 16px 20px;
+  font-size: 13px;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.order-table td {
+  padding: 18px 20px;
+  border-top: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+
+.order-table tbody tr:hover {
+  background: #f8faff;
+}
+
+.order-table th:last-child,
+.order-table td:last-child {
+  text-align: right;
+}
+
+.order-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* =========================================
+   ORDER STATUS BADGES
+========================================= */
+
+.order-badge {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.order-badge.paid {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.order-badge.shipped {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.order-badge.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.order-badge.delivered {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.order-badge.cancelled {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 700px) {
+
+  .order-section {
+    padding: 18px;
+  }
+
+  .order-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .order-actions {
+    width: 100%;
+  }
+
+  .order-table th,
+  .order-table td {
+    padding: 14px 12px;
+    white-space: nowrap;
+  }
+}

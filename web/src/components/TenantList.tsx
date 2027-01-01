@@ -4,6 +4,8 @@ import { getTenants } from "../api/tenantApi";
 
 import type { Tenant } from "../api/tenantApi";
 
+import OrderList from "./OrderList";
+
 
 function TenantList() {
 
@@ -18,6 +20,15 @@ function TenantList() {
 
   const [refreshCount, setRefreshCount] =
     useState(0);
+
+  const [selectedTenantId, setSelectedTenantId] =
+    useState<string | null>(null);
+
+
+  const selectedTenant = tenants.find(
+    tenant =>
+      tenant.tenantId === selectedTenantId
+  );
 
 
   useEffect(() => {
@@ -39,6 +50,14 @@ function TenantList() {
         if (!controller.signal.aborted) {
 
           setTenants(data);
+
+          setSelectedTenantId(current =>
+            data.some(
+              tenant => tenant.tenantId === current
+            )
+              ? current
+              : null
+          );
         }
 
       } catch {
@@ -83,6 +102,7 @@ function TenantList() {
         </div>
 
         <button
+          type="button"
           onClick={() =>
             setRefreshCount(previous => previous + 1)
           }
@@ -109,79 +129,128 @@ function TenantList() {
 
       {!loading && error && (
 
-        <div className="message error" role="alert">
-
+        <div
+          className="message error"
+          role="alert"
+        >
           {error}
-
         </div>
 
       )}
 
 
-      {!loading && !error && tenants.length === 0 && (
+      {!loading &&
+        !error &&
+        tenants.length === 0 && (
 
-        <p className="tenant-message">
-          No tenants found.
-        </p>
-
-      )}
-
-
-      {!loading && !error && tenants.length > 0 && (
-
-        <>
-
-          <p className="tenant-count">
-
-            Total tenants: {tenants.length}
-
+          <p className="tenant-message">
+            No tenants found.
           </p>
 
+        )}
 
-          <div className="tenant-grid">
 
-            {tenants.map((tenant) => (
+      {!loading &&
+        !error &&
+        tenants.length > 0 && (
 
-              <article
-                className="tenant-card"
-                key={tenant.tenantId}
-              >
+          <>
 
-                <div className="tenant-avatar">
+            <p className="tenant-count">
 
-                  {tenant.tenantName
-                    .charAt(0)
-                    .toUpperCase()}
+              Total tenants: {tenants.length}
 
-                </div>
+            </p>
 
-                <h3>
+            <div className="tenant-grid">
 
-                  {tenant.tenantName}
+              {tenants.map(tenant => (
 
-                </h3>
+                <article
 
-                <p className="tenant-label">
+                  className={
+                    "tenant-card" +
+                    (
+                      selectedTenantId === tenant.tenantId
+                        ? " selected-tenant"
+                        : ""
+                    )
+                  }
 
-                  Tenant ID
+                  key={tenant.tenantId}
 
-                </p>
+                >
 
-                <code className="tenant-id">
+                  <div className="tenant-avatar">
 
-                  {tenant.tenantId}
+                    {tenant.tenantName
+                      .charAt(0)
+                      .toUpperCase()}
 
-                </code>
+                  </div>
 
-              </article>
+                  <h3>
+                    {tenant.tenantName}
+                  </h3>
 
-            ))}
+                  <p className="tenant-label">
+                    Tenant Code
+                  </p>
 
-          </div>
+                  <code className="tenant-id">
+                    {tenant.tenantCode}
+                  </code>
 
-        </>
+                  <button
 
-      )}
+                    type="button"
+
+                    className="view-orders-button"
+
+                    aria-pressed={
+                      selectedTenantId === tenant.tenantId
+                    }
+
+                    onClick={() =>
+                      setSelectedTenantId(
+                        tenant.tenantId
+                      )
+                    }
+
+                  >
+
+                    {selectedTenantId === tenant.tenantId
+                      ? "Viewing Orders"
+                      : "View Orders"}
+
+                  </button>
+
+                </article>
+
+              ))}
+
+            </div>
+
+
+            {selectedTenant && (
+
+              <OrderList
+
+                key={selectedTenant.tenantId}
+
+                tenant={selectedTenant}
+
+                onClose={() =>
+                  setSelectedTenantId(null)
+                }
+
+              />
+
+            )}
+
+          </>
+
+        )}
 
     </section>
   );
