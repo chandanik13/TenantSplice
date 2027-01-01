@@ -1,4 +1,5 @@
 package com.tenantsplice.db;
+import java.util.Optional;
 
 import com.tenantsplice.domain.RecoveryModel.Order;
 
@@ -14,6 +15,11 @@ public final class OrderRepository {
 
     private OrderRepository() {
     }
+    public record CodedOrder(
+        Order order,
+        String orderCode
+) {
+}
 
     public static List<Order> findByTenantCode(
             String tenantCode) throws SQLException {
@@ -92,4 +98,91 @@ public final class OrderRepository {
         // Return all retrieved orders
         return orders;
     }
+    public static Optional<List<CodedOrder>> findByTenantId(
+        UUID tenantId
+) throws SQLException {
+
+    if (tenantId == null) {
+
+        throw new IllegalArgumentException(
+                "Tenant ID cannot be null"
+        );
+    }
+
+    List<CodedOrder> orders = new ArrayList<>();
+
+    String sql = """
+            SELECT
+                t.tenant_id,
+                o.order_id,
+                o.order_code,
+                o.status,
+                o.total_paise
+
+            FROM public.tenants t
+
+            LEFT JOIN public.orders o
+                ON t.tenant_id = o.tenant_id
+
+            WHERE t.tenant_id = ?
+
+            ORDER BY o.order_code
+            """;
+
+    try (
+            Connection connection =
+                    DatabaseConnection.getConnection();
+
+            PreparedStatement statement =
+                    connection.prepareStatement(sql)
+    ) {
+
+        statement.setObject(1, tenantId);
+
+        try (ResultSet result =
+                     statement.executeQuery()) {
+
+            if (!result.next()) {
+
+                return Optional.empty();
+            }
+
+            do {
+
+                UUID orderId = result.getObject(
+                        "order_id",
+                        UUID.class
+                );
+
+                if (orderId == null) {
+                    continue;
+                }
+
+                Order order = new Order(
+
+                        result.getObject(
+                                "tenant_id",
+                                UUID.class
+                        ),
+
+                        orderId,
+
+                        result.getString("status"),
+
+                        result.getLong("total_paise")
+                );
+
+                String orderCode =
+                        result.getString("order_code");
+
+                orders.add(
+                        new CodedOrder(order, orderCode)
+                );
+
+            } while (result.next());
+        }
+    }
+
+    return Optional.of(List.copyOf(orders));
+}
 }
