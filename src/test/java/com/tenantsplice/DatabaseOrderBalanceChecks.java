@@ -10,12 +10,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.tenantsplice.core.OrderBalanceValidator;
-import com.tenantsplice.db.DatabaseConnection;
 import com.tenantsplice.db.OrderItemRepository;
 import com.tenantsplice.db.OrderRepository;
 import com.tenantsplice.domain.OrderItem;
 import com.tenantsplice.domain.OrderKey;
 import com.tenantsplice.domain.RecoveryModel.Order;
+import com.tenantsplice.service.SnapshotService;
 
 public class DatabaseOrderBalanceChecks {
 
@@ -30,114 +30,93 @@ public class DatabaseOrderBalanceChecks {
 
         System.out.println("=".repeat(60));
 
-        // Create a single database connection
-        try (Connection connection =
-                     DatabaseConnection.getConnection()) {
+        // Store calculated totals
 
-            // Configure read-only transaction
-            connection.setReadOnly(true);
+        record Totals(
+                BigDecimal first,
+                BigDecimal second,
+                BigDecimal grand
+        ) {
+        }
 
-            // Configure transaction isolation
-            connection.setTransactionIsolation(
-                    Connection.TRANSACTION_REPEATABLE_READ
+        // Execute all operations inside one snapshot
+
+        Totals totals = SnapshotService.read(connection -> {
+
+            // Verify PostgreSQL transaction settings
+
+            verifyTransactionSettings(connection);
+
+            // Validate first tenant
+
+            BigDecimal first = validateTenantOrders(
+                    connection,
+                    "TNT001",
+                    4,
+                    8,
+                    "2400.00"
             );
 
-            // Disable automatic commits
-            connection.setAutoCommit(false);
+            // Validate second tenant
 
-            try {
+            BigDecimal second = validateTenantOrders(
+                    connection,
+                    "TNT002",
+                    1,
+                    1,
+                    "999.00"
+            );
 
-                // Verify PostgreSQL transaction settings
-                verifyTransactionSettings(connection);
+            // Calculate combined amount
 
-                // Validate first tenant
-                BigDecimal firstTenantTotal =
-                        validateTenantOrders(
-                                connection,
-                                "TNT001",
-                                4,
-                                8,
-                                "2400.00"
-                        );
+            BigDecimal grand = first.add(second);
 
-                // Validate second tenant
-                BigDecimal secondTenantTotal =
-                        validateTenantOrders(
-                                connection,
-                                "TNT002",
-                                1,
-                                1,
-                                "999.00"
-                        );
+            // Verify grand total
 
-                // Calculate combined amount
-                BigDecimal grandTotal =
-                        firstTenantTotal.add(
-                                secondTenantTotal
-                        );
+            if (grand.compareTo(
+                    new BigDecimal("3399.00")) != 0) {
 
-                // Verify grand total
-                if (grandTotal.compareTo(
-                        new BigDecimal("3399.00")) != 0) {
-
-                    throw new AssertionError(
-                            "Incorrect grand total"
-                    );
-                }
-
-                // Successfully complete transaction
-                connection.commit();
-
-                System.out.println();
-                System.out.println("=".repeat(60));
-
-                System.out.println(
-                        "TNT001 Total: INR "
-                        + firstTenantTotal
+                throw new AssertionError(
+                        "Incorrect grand total: " + grand
                 );
-
-                System.out.println(
-                        "TNT002 Total: INR "
-                        + secondTenantTotal
-                );
-
-                System.out.println(
-                        "Grand Total: INR "
-                        + grandTotal
-                );
-
-                System.out.println(
-                        "Transaction committed successfully."
-                );
-
-                System.out.println(
-                        "All snapshot balance checks passed."
-                );
-
-                System.out.println("=".repeat(60));
-
-            } catch (SQLException |
-                     RuntimeException |
-                     AssertionError e) {
-
-                // Roll back failed transaction
-                try {
-
-                    connection.rollback();
-
-                    System.err.println(
-                            "Transaction rolled back."
-                    );
-
-                } catch (SQLException rollbackError) {
-
-                    e.addSuppressed(rollbackError);
-                }
-
-                // Preserve original failure
-                throw e;
             }
-        }
+
+            // Return calculated totals
+
+            return new Totals(
+                    first,
+                    second,
+                    grand
+            );
+        });
+
+        // Display final results after successful commit
+
+        System.out.println();
+
+        System.out.println("=".repeat(60));
+
+        System.out.println(
+                "TNT001 Total: INR " + totals.first()
+        );
+
+        System.out.println(
+                "TNT002 Total: INR " + totals.second()
+        );
+
+        System.out.println(
+                "Grand Total: INR " + totals.grand()
+        );
+
+        System.out.println(
+                "Transaction committed successfully."
+        );
+
+        System.out.println(
+                "All snapshot balance checks passed."
+        );
+
+        System.out.println("=".repeat(60));
     }
 
 
@@ -192,6 +171,7 @@ public class DatabaseOrderBalanceChecks {
                     result.getInt("connection_id");
 
             // Verify actual PostgreSQL isolation level
+
             if (!"repeatable read".equalsIgnoreCase(
                     isolationLevel)) {
 
@@ -201,6 +181,7 @@ public class DatabaseOrderBalanceChecks {
             }
 
             // Verify actual read-only mode
+
             if (!"on".equalsIgnoreCase(readOnly)) {
 
                 throw new AssertionError(
@@ -253,6 +234,7 @@ public class DatabaseOrderBalanceChecks {
         System.out.println("-".repeat(60));
 
         // Fetch orders using shared connection
+
         List<Order> orders =
                 OrderRepository.findByTenantCode(
                         connection,
@@ -260,6 +242,7 @@ public class DatabaseOrderBalanceChecks {
                 );
 
         // Verify order count
+
         if (orders.size() != expectedOrderCount) {
 
             throw new AssertionError(
@@ -279,6 +262,7 @@ public class DatabaseOrderBalanceChecks {
                 orders.getFirst().tenantId();
 
         // Verify tenant consistency
+
         for (Order order : orders) {
 
             if (!tenantId.equals(order.tenantId())) {
@@ -290,11 +274,13 @@ public class DatabaseOrderBalanceChecks {
         }
 
         // Extract order IDs
+
         List<UUID> orderIds = orders.stream()
                 .map(Order::orderId)
                 .toList();
 
         // Batch fetch using the same connection
+
         Map<OrderKey, List<OrderItem>> itemsByOrder =
                 OrderItemRepository.findByOrderIds(
                         connection,
@@ -303,6 +289,7 @@ public class DatabaseOrderBalanceChecks {
                 );
 
         // Verify grouping
+
         if (itemsByOrder.size() != orders.size()) {
 
             throw new AssertionError(
@@ -317,6 +304,7 @@ public class DatabaseOrderBalanceChecks {
         int verifiedItems = 0;
 
         // Validate individual orders
+
         for (Order order : orders) {
 
             OrderKey key = new OrderKey(
@@ -400,6 +388,7 @@ public class DatabaseOrderBalanceChecks {
         }
 
         // Verify item count
+
         if (verifiedItems != expectedItemCount) {
 
             throw new AssertionError(
@@ -409,6 +398,7 @@ public class DatabaseOrderBalanceChecks {
         }
 
         // Verify tenant amount
+
         if (tenantTotal.compareTo(
                 new BigDecimal(expectedAmount)) != 0) {
 
