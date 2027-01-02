@@ -1,7 +1,4 @@
 package com.tenantsplice.db;
-import java.util.Optional;
-
-import com.tenantsplice.domain.RecoveryModel.Order;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -9,33 +6,106 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+
+import com.tenantsplice.domain.RecoveryModel.Order;
 
 public final class OrderRepository {
 
+    // Prevent unnecessary object creation
     private OrderRepository() {
     }
+
+
+    // ==================================================
+    // RECORD - ORDER WITH HUMAN-READABLE CODE
+    // ==================================================
+
     public record CodedOrder(
-        Order order,
-        String orderCode
-) {
-}
+            Order order,
+            String orderCode
+    ) {
+    }
 
-    public static List<Order> findByTenantCode(
-            String tenantCode) throws SQLException {
 
-        // Validate tenant code
+    // ==================================================
+    // METHOD 1 - VALIDATE TENANT CODE
+    // ==================================================
+
+    private static void validateTenantCode(
+            String tenantCode) {
+
         if (tenantCode == null || tenantCode.isBlank()) {
 
             throw new IllegalArgumentException(
                     "Tenant code cannot be null or blank"
             );
         }
+    }
 
-        // Create an empty list to store orders
+
+    // ==================================================
+    // METHOD 2 - AUTOMATIC CONNECTION MANAGEMENT
+    // ==================================================
+
+    public static List<Order> findByTenantCode(
+            String tenantCode) throws SQLException {
+
+        // Validate before opening database connection
+        validateTenantCode(tenantCode);
+
+        // Create and automatically close connection
+        try (Connection connection =
+                     DatabaseConnection.getConnection()) {
+
+            return queryOrdersByTenantCode(
+                    connection,
+                    tenantCode
+            );
+        }
+    }
+
+
+    // ==================================================
+    // METHOD 3 - REUSE EXISTING DATABASE CONNECTION
+    // ==================================================
+
+    public static List<Order> findByTenantCode(
+            Connection connection,
+            String tenantCode) throws SQLException {
+
+        // Validate database connection
+        if (connection == null) {
+
+            throw new IllegalArgumentException(
+                    "Database connection is required"
+            );
+        }
+
+        // Validate tenant code
+        validateTenantCode(tenantCode);
+
+        // Reuse caller-provided connection
+        return queryOrdersByTenantCode(
+                connection,
+                tenantCode
+        );
+    }
+
+
+    // ==================================================
+    // METHOD 4 - COMMON ORDER RETRIEVAL LOGIC
+    // ==================================================
+
+    private static List<Order> queryOrdersByTenantCode(
+            Connection connection,
+            String tenantCode) throws SQLException {
+
+        // Create list to store retrieved orders
         List<Order> orders = new ArrayList<>();
 
-        // SQL query to fetch tenant-specific orders
+        // Retrieve orders belonging to selected tenant
         String sql = """
                 SELECT
                     o.tenant_id,
@@ -49,28 +119,28 @@ public final class OrderRepository {
                 ORDER BY o.order_code
                 """;
 
-        // Establish database connection
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-
-             PreparedStatement statement =
+        // Prepare SQL statement
+        try (PreparedStatement statement =
                      connection.prepareStatement(sql)) {
 
-            // Bind tenant code to SQL query
+            // Bind tenant code
             statement.setString(1, tenantCode);
 
-            // Execute SQL query
-            try (ResultSet result = statement.executeQuery()) {
+            // Execute query
+            try (ResultSet result =
+                         statement.executeQuery()) {
 
-                // Process each returned row
+                // Process each database row
                 while (result.next()) {
 
                     UUID tenantId = result.getObject(
-                            "tenant_id", UUID.class
+                            "tenant_id",
+                            UUID.class
                     );
 
                     UUID orderId = result.getObject(
-                            "order_id", UUID.class
+                            "order_id",
+                            UUID.class
                     );
 
                     String status = result.getString(
@@ -81,7 +151,7 @@ public final class OrderRepository {
                             "total_paise"
                     );
 
-                    // Convert database row into Java object
+                    // Convert database row into Order
                     Order order = new Order(
                             tenantId,
                             orderId,
@@ -89,100 +159,114 @@ public final class OrderRepository {
                             totalPaise
                     );
 
-                    // Add order to the list
+                    // Add order to collection
                     orders.add(order);
                 }
             }
         }
 
-        // Return all retrieved orders
+        // Return retrieved orders
         return orders;
     }
+
+
+    // ==================================================
+    // METHOD 5 - RETRIEVE CODED ORDERS USING TENANT UUID
+    // ==================================================
+
     public static Optional<List<CodedOrder>> findByTenantId(
-        UUID tenantId
-) throws SQLException {
+            UUID tenantId) throws SQLException {
 
-    if (tenantId == null) {
+        // Validate tenant identity
+        if (tenantId == null) {
 
-        throw new IllegalArgumentException(
-                "Tenant ID cannot be null"
-        );
-    }
+            throw new IllegalArgumentException(
+                    "Tenant ID cannot be null"
+            );
+        }
 
-    List<CodedOrder> orders = new ArrayList<>();
+        List<CodedOrder> orders = new ArrayList<>();
 
-    String sql = """
-            SELECT
-                t.tenant_id,
-                o.order_id,
-                o.order_code,
-                o.status,
-                o.total_paise
+        // Retrieve tenant and associated orders
+        String sql = """
+                SELECT
+                    t.tenant_id,
+                    o.order_id,
+                    o.order_code,
+                    o.status,
+                    o.total_paise
+                FROM public.tenants t
+                LEFT JOIN public.orders o
+                    ON t.tenant_id = o.tenant_id
+                WHERE t.tenant_id = ?
+                ORDER BY o.order_code
+                """;
 
-            FROM public.tenants t
+        try (Connection connection =
+                     DatabaseConnection.getConnection();
 
-            LEFT JOIN public.orders o
-                ON t.tenant_id = o.tenant_id
+             PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
 
-            WHERE t.tenant_id = ?
+            // Bind tenant UUID
+            statement.setObject(1, tenantId);
 
-            ORDER BY o.order_code
-            """;
+            // Execute SQL query
+            try (ResultSet result =
+                         statement.executeQuery()) {
 
-    try (
-            Connection connection =
-                    DatabaseConnection.getConnection();
+                // Tenant does not exist
+                if (!result.next()) {
 
-            PreparedStatement statement =
-                    connection.prepareStatement(sql)
-    ) {
-
-        statement.setObject(1, tenantId);
-
-        try (ResultSet result =
-                     statement.executeQuery()) {
-
-            if (!result.next()) {
-
-                return Optional.empty();
-            }
-
-            do {
-
-                UUID orderId = result.getObject(
-                        "order_id",
-                        UUID.class
-                );
-
-                if (orderId == null) {
-                    continue;
+                    return Optional.empty();
                 }
 
-                Order order = new Order(
+                do {
 
-                        result.getObject(
-                                "tenant_id",
-                                UUID.class
-                        ),
+                    UUID orderId = result.getObject(
+                            "order_id",
+                            UUID.class
+                    );
 
-                        orderId,
+                    // Existing tenant without orders
+                    if (orderId == null) {
 
-                        result.getString("status"),
+                        continue;
+                    }
 
-                        result.getLong("total_paise")
-                );
+                    // Create Order object
+                    Order order = new Order(
 
-                String orderCode =
-                        result.getString("order_code");
+                            result.getObject(
+                                    "tenant_id",
+                                    UUID.class
+                            ),
 
-                orders.add(
-                        new CodedOrder(order, orderCode)
-                );
+                            orderId,
 
-            } while (result.next());
+                            result.getString("status"),
+
+                            result.getLong("total_paise")
+                    );
+
+                    // Retrieve human-readable order code
+                    String orderCode =
+                            result.getString("order_code");
+
+                    // Create coded order
+                    orders.add(
+                            new CodedOrder(
+                                    order,
+                                    orderCode
+                            )
+                    );
+
+                } while (result.next());
+            }
         }
+
+        // Return unmodifiable order list
+        return Optional.of(List.copyOf(orders));
     }
 
-    return Optional.of(List.copyOf(orders));
-}
 }

@@ -13,7 +13,10 @@ import com.tenantsplice.domain.CodedItem;
 import com.tenantsplice.domain.OrderItem;
 import com.tenantsplice.domain.OrderKey;
 import com.tenantsplice.domain.RecoveryModel.Order;
-
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Collections;
+import java.util.Objects;
 
 public final class OrderItemRepository {
 
@@ -420,6 +423,167 @@ public final class OrderItemRepository {
         }
 
     } // END OF METHOD 2
+    // Retrieve items for multiple orders of one tenant
+public static Map<OrderKey, List<OrderItem>>
+findByOrderIds(
+        Connection connection,
+        UUID tenantId,
+        List<UUID> orderIds) throws SQLException {
+
+    // Validate input
+    Objects.requireNonNull(
+            connection,
+            "Database connection is required"
+    );
+
+    Objects.requireNonNull(
+            tenantId,
+            "Tenant ID is required"
+    );
+
+    Objects.requireNonNull(
+            orderIds,
+            "Order IDs are required"
+    );
+
+    // Reject null IDs and remove duplicates
+    List<UUID> ids = List.copyOf(orderIds)
+            .stream()
+            .distinct()
+            .toList();
+
+    // Handle empty input
+    if (ids.isEmpty()) {
+
+        return Map.of();
+    }
+
+    // Limit batch size
+    if (ids.size() > 100) {
+
+        throw new IllegalArgumentException(
+                "Maximum 100 orders per batch"
+        );
+    }
+
+    // Initialize HashMap
+    Map<OrderKey, List<OrderItem>> groups =
+            new HashMap<>();
+
+    // Create an empty group for every requested order
+    for (UUID orderId : ids) {
+
+        OrderKey key = new OrderKey(
+                tenantId,
+                orderId
+        );
+
+        groups.put(
+                key,
+                new ArrayList<>()
+        );
+    }
+
+    // Generate SQL parameter placeholders
+    String placeholders = String.join(
+            ", ",
+            Collections.nCopies(ids.size(), "?")
+    );
+
+    // Retrieve all matching items in one query
+    String sql = """
+            SELECT
+                tenant_id,
+                order_id,
+                item_id,
+                quantity,
+                price_paise
+            FROM public.order_items
+            WHERE tenant_id = ?
+              AND order_id IN (%s)
+            ORDER BY order_id, item_id
+            """.formatted(placeholders);
+
+    // Prepare SQL statement
+    try (PreparedStatement statement =
+                 connection.prepareStatement(sql)) {
+
+        // Bind tenant ID
+        statement.setObject(1, tenantId);
+
+        // Bind order IDs
+        for (int i = 0; i < ids.size(); i++) {
+
+            statement.setObject(
+                    i + 2,
+                    ids.get(i)
+            );
+        }
+
+        // Execute batch retrieval
+        try (ResultSet result =
+                     statement.executeQuery()) {
+
+            while (result.next()) {
+
+                // Read database values
+                UUID retrievedTenantId =
+                        result.getObject(
+                                "tenant_id",
+                                UUID.class
+                        );
+
+                UUID retrievedOrderId =
+                        result.getObject(
+                                "order_id",
+                                UUID.class
+                        );
+
+                UUID itemId =
+                        result.getObject(
+                                "item_id",
+                                UUID.class
+                        );
+
+                int quantity =
+                        result.getInt("quantity");
+
+                long unitPricePaise =
+                        result.getLong("price_paise");
+
+                // Create composite order key
+                OrderKey key = new OrderKey(
+                        retrievedTenantId,
+                        retrievedOrderId
+                );
+
+                // Retrieve the corresponding item group
+                List<OrderItem> group = groups.get(key);
+
+                // Reject unexpected tenant or order
+                if (group == null) {
+
+                    throw new IllegalStateException(
+                            "Unexpected tenant or order"
+                    );
+                }
+
+                // Create OrderItem object
+                OrderItem item = new OrderItem(
+                        key,
+                        itemId,
+                        quantity,
+                        unitPricePaise
+                );
+
+                // Add item to its respective order
+                group.add(item);
+            }
+        }
+    }
+
+    return groups;
+}
 
 
 } // END OF CLASS
